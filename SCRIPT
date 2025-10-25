@@ -1,0 +1,111 @@
+-- LocalScript in StarterPlayerScripts
+local player = game.Players.LocalPlayer
+local runService = game:GetService("RunService")
+local userInput = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local character = player.Character or player.CharacterAdded:Wait()
+local hrp = character:WaitForChild("HumanoidRootPart")
+local humanoid = character:WaitForChild("Humanoid")
+
+-- Default Settings
+local driftKey = Enum.KeyCode.LeftControl
+local driftAmount = 0.5
+local smoothing = 0.2
+local friction = 0.9
+local speed = 16
+
+local drifting = false
+local velocity = Vector3.new(0,0,0)
+
+-- Input
+userInput.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if input.KeyCode == driftKey then
+		drifting = true
+	end
+end)
+userInput.InputEnded:Connect(function(input)
+	if input.KeyCode == driftKey then
+		drifting = false
+	end
+end)
+
+-- Main loop
+runService.RenderStepped:Connect(function(dt)
+	local moveDir = humanoid.MoveDirection
+
+	if moveDir.Magnitude > 0 then
+		local forward = hrp.CFrame.LookVector
+		local right = hrp.CFrame.RightVector
+		local targetVel = forward * speed
+
+		if drifting then
+			if userInput:IsKeyDown(Enum.KeyCode.A) then
+				targetVel = targetVel - right * speed * driftAmount
+			elseif userInput:IsKeyDown(Enum.KeyCode.D) then
+				targetVel = targetVel + right * speed * driftAmount
+			else
+				-- if no left/right key pressed, default drift right
+				targetVel = targetVel + right * speed * driftAmount
+			end
+		end
+
+		velocity = velocity:Lerp(targetVel, smoothing)
+	else
+		velocity = velocity * friction
+	end
+
+	-- Apply velocity manually
+	hrp.Velocity = Vector3.new(velocity.X, hrp.Velocity.Y, velocity.Z)
+end)
+
+-- GUI
+local screenGui = Instance.new("ScreenGui", player.PlayerGui)
+screenGui.Name = "DriftSettings"
+
+local function createSlider(name, min, max, default, yPos, callback)
+	local frame = Instance.new("Frame", screenGui)
+	frame.Size = UDim2.new(0, 200, 0, 30)
+	frame.Position = UDim2.new(0, 10, 0, yPos)
+	frame.BackgroundColor3 = Color3.fromRGB(50,50,50)
+
+	local label = Instance.new("TextLabel", frame)
+	label.Size = UDim2.new(0, 80, 1, 0)
+	label.Text = name
+	label.TextColor3 = Color3.new(1,1,1)
+	label.BackgroundTransparency = 1
+
+	local slider = Instance.new("Frame", frame)
+	slider.Size = UDim2.new(1, -90, 1, -10)
+	slider.Position = UDim2.new(0, 80, 0, 5)
+	slider.BackgroundColor3 = Color3.fromRGB(100,100,100)
+
+	local handle = Instance.new("Frame", slider)
+	handle.Size = UDim2.new((default-min)/(max-min), 0, 1, 0)
+	handle.BackgroundColor3 = Color3.fromRGB(200,200,200)
+
+	local dragging = false
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+		end
+	end)
+	handle.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
+	userInput.InputChanged:Connect(function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local pos = math.clamp((input.Position.X - slider.AbsolutePosition.X)/slider.AbsoluteSize.X, 0, 1)
+			handle.Size = UDim2.new(pos, 0, 1, 0)
+			local value = min + pos * (max-min)
+			callback(value)
+		end
+	end)
+end
+
+createSlider("Drift", 0, 2, driftAmount, 10, function(val) driftAmount = val end)
+createSlider("Friction", 0.5, 1, friction, 50, function(val) friction = val end)
+createSlider("Speed", 8, 32, speed, 90, function(val) speed = val end)
